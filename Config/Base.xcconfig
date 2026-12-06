@@ -1,0 +1,2 @@
+// Override signing settings (e.g. DEVELOPMENT_TEAM) in gitignored Local.xcconfig.
+#include? "Local.xcconfig"
