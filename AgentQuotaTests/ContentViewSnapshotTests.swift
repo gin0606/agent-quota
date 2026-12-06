@@ -1,6 +1,7 @@
 import SnapshotTesting
 import SwiftUI
 import Testing
+
 @testable import AgentQuota
 
 @Suite(.snapshots)

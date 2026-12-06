@@ -1,0 +1,71 @@
+included:
+  - AgentQuota
+  - AgentQuotaTests
+
+excluded:
+  - .build
+  - DerivedData
+  - AgentQuotaTests/__Snapshots__
+
+opt_in_rules:
+  # Safety & Concurrency
+  - fatal_error_message
+  - force_unwrapping
+  - identical_operands
+  - implicitly_unwrapped_optional
+  - incompatible_concurrency_annotation
+  - lower_acl_than_parent
+  - override_in_extension
+  - private_swiftui_state
+  - unhandled_throwing_task
+  - unowned_variable_capture
+  - weak_delegate
+  - yoda_condition
+
+  # Performance
+  - contains_over_filter_count
+  - contains_over_filter_is_empty
+  - contains_over_first_not_nil
+  - contains_over_range_nil_comparison
+  - empty_collection_literal
+  - empty_count
+  - empty_string
+  - first_where
+  - flatmap_over_map_reduce
+  - last_where
+  - reduce_into
+  - sorted_first_last
+
+  # Style & Idiomatic Swift
+  - closure_end_indentation
+  - closure_spacing
+  - collection_alignment
+  - explicit_init
+  - modifier_order
+  - operator_usage_whitespace
+  - prefer_self_in_static_references
+  - prefer_self_type_over_type_of_self
+  - prefer_zero_over_explicit_init
+  - redundant_nil_coalescing
+  - redundant_type_annotation
+  - self_binding
+  - shorthand_optional_binding
+  - sorted_imports
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+  - untyped_error_in_catch
+
+line_length:
+  warning: 120
+  error: 200
+  ignores_comments: true
+  ignores_urls: true
+
+identifier_name:
+  excluded:
+    - id
+    - x
+    - y
+
+nesting:
+  type_level: 2
