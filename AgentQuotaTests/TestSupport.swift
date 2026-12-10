@@ -1,7 +1,54 @@
+import Darwin
 import Foundation
 import Synchronization
 
 @testable import AgentQuota
+
+/// A directory removed when the value is released.
+final class TemporaryDirectory: Sendable {
+    let url: URL
+
+    init() throws {
+        url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AgentQuotaTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    var path: String {
+        url.path
+    }
+
+    /// Writes an executable `/bin/sh` script named `name` with the given body.
+    @discardableResult
+    func makeScript(_ name: String, body: String) throws -> URL {
+        let scriptURL = url.appendingPathComponent(name)
+        try ("#!/bin/sh\n" + body + "\n").write(to: scriptURL, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+        return scriptURL
+    }
+
+    func file(_ name: String) -> URL {
+        url.appendingPathComponent(name)
+    }
+
+    /// Reads a process ID that a script wrote to `name`, waiting for the file to appear.
+    func waitForPID(in name: String, timeout: Duration = .seconds(5)) async throws -> pid_t {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if let text = try? String(contentsOf: file(name), encoding: .utf8),
+                let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
+            {
+                return pid
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        throw TestFailure("No process ID was written to \(name)")
+    }
+}
 
 struct TestFailure: Error, CustomStringConvertible {
     let description: String
@@ -15,6 +62,18 @@ struct TestFailure: Error, CustomStringConvertible {
 /// caller actually runs on.
 nonisolated func isOnMainThread() -> Bool {
     Thread.isMainThread
+}
+
+/// Whether a process with this ID still exists, waiting up to `timeout` for it to disappear.
+func processExists(_ pid: pid_t, waitingUpTo timeout: Duration = .seconds(2)) async throws -> Bool {
+    let deadline = ContinuousClock.now + timeout
+    while ContinuousClock.now < deadline {
+        if kill(pid, 0) != 0, errno == ESRCH {
+            return false
+        }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    return true
 }
 
 /// Waits until `condition` holds, failing after five seconds.
