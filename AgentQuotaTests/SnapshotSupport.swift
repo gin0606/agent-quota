@@ -5,12 +5,13 @@ import SwiftUI
 func makeSnapshotHostView<V: View>(
     _ view: V,
     colorScheme: ColorScheme = .light,
-    size: CGSize? = nil
+    size: CGSize? = nil,
 ) -> NSView {
     let appearanceName: NSAppearance.Name = colorScheme == .dark ? .darkAqua : .aqua
     let appearance = NSAppearance(named: appearanceName)
 
-    let rootView = view
+    let rootView =
+        view
         .environment(\.colorScheme, colorScheme)
         .background(Color(nsColor: .windowBackgroundColor))
 
