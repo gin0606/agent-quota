@@ -1,0 +1,42 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+exclude = List(
+    ".axon/**",
+    ".build/**",
+    "AgentQuotaTests/__Snapshots__/**",
+)
+
+local fastSteps = new Mapping<String, Step> {
+    ["swift_format"] {
+        glob = "**/*.swift"
+        check = "swift format lint --strict --parallel {{files}}"
+        fix = "swift format format --in-place --parallel {{files}}"
+    }
+    ["swiftlint"] = (Builtins.swiftlint) {
+        check = "swiftlint lint --force-exclude --quiet {{files}}"
+        fix = "swiftlint lint --fix --force-exclude --quiet {{files}}"
+    }
+    ["check_merge_conflict"] = Builtins.check_merge_conflict
+    ["check_case_conflict"] = Builtins.check_case_conflict
+    ["detect_private_key"] = Builtins.detect_private_key
+    ["hk_validate"] = Builtins.hk_validate
+}
+
+steps = fastSteps
+
+hooks {
+    ["pre-commit"] {
+        fix = false
+        stash = "git"
+        steps = fastSteps
+    }
+    // Tests build the whole app, so they run on pre-push instead of every commit.
+    ["pre-push"] {
+        steps {
+            ["test"] {
+                check = "mise run test"
+            }
+        }
+    }
+}

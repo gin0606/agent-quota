@@ -1,2 +1,23 @@
 [tools]
+hk = "2.15.0"
 swiftlint = "0.65.1"
+
+[tasks.format]
+description = "Format Swift files with swift-format"
+run = "find AgentQuota AgentQuotaTests -name '*.swift' -print0 | xargs -0 swift format format --in-place --parallel"
+
+[tasks."format:check"]
+description = "Check Swift formatting with swift-format"
+run = "find AgentQuota AgentQuotaTests -name '*.swift' -print0 | xargs -0 swift format lint --strict --parallel"
+
+[tasks.lint]
+description = "Run SwiftLint"
+run = "swiftlint lint"
+
+[tasks.test]
+description = "Build the app and run unit and snapshot tests"
+run = "xcodebuild test -project AgentQuota.xcodeproj -scheme AgentQuota -destination 'platform=macOS' -quiet"
+
+[tasks.check]
+description = "Run all fast hk checks across the repository"
+run = "hk check --all"
