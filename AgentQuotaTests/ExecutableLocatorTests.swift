@@ -75,6 +75,37 @@ struct ExecutableLocatorTests {
         #expect(found == .found(tool))
     }
 
+    @Test func prefersInheritedPathOverStandardDirectories() async throws {
+        let standardDir = try TemporaryDirectory()
+        let pathTool = try makeTool("agy")
+        _ = try standardDir.makeScript("agy", body: "")
+
+        let found = await locator(
+            path: toolDirectory.path,
+            standardDirectories: [standardDir.path],
+        )
+        .locate("agy")
+
+        #expect(found == .found(pathTool))
+    }
+
+    @Test func liveConfigurationIncludesStandardInstallDirectoriesInOrder() {
+        let config = ExecutableLocator.Configuration.live(environment: [
+            "HOME": "/tmp/agent-quota-home",
+            "PATH": "/usr/bin:/bin",
+        ])
+
+        #expect(
+            config.standardDirectories == [
+                "/tmp/agent-quota-home/.local/bin",
+                "/opt/homebrew/bin",
+                "/usr/local/bin",
+                "/usr/bin",
+                "/bin",
+            ]
+        )
+    }
+
     @Test func findsToolThroughSymlink() async throws {
         let tool = try makeTool("agy-real")
         let link = toolDirectory.appendingPathComponent("agy")
