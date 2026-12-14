@@ -58,8 +58,9 @@ struct AppCompositionTests {
         let home = try TemporaryDirectory()
         let composition = AppComposition(environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"])
 
-        #expect(composition.coordinator.descriptors.map(\.id) == [.agy, .claude])
+        #expect(composition.coordinator.descriptors.map(\.id) == [.agy, .claude, .codex])
         #expect(composition.coordinator.descriptors.first { $0.id == .claude }?.sourceKind == .passive)
+        #expect(composition.coordinator.descriptors.first { $0.id == .codex }?.sourceKind == .polled)
 
         let expectedClaudeDir = home.url.appendingPathComponent(".claude", isDirectory: true)
         let expectedSupportDir =

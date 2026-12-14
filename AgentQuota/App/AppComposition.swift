@@ -28,6 +28,7 @@ final class AppComposition {
         [
             AgyQuotaProvider(locator: locator),
             ClaudeQuotaProvider(installer: claudeIntegration),
+            CodexQuotaProvider(locator: locator),
         ]
     }
 

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Testing
 
@@ -55,5 +56,45 @@ struct LiveProviderIntegrationTests {
             let fraction = bucket["remaining_fraction"] as? Double ?? 0
             #expect((0...1).contains(fraction), "\(id): \(fraction)")
         }
+    }
+
+    @Test func codexLiveFetch() async throws {
+        let launchedPID = LockedValue<pid_t?>(nil)
+        var client = CodexAppServerClient()
+        client.didLaunch = { launchedPID.set($0) }
+        let provider = CodexQuotaProvider(
+            locator: ExecutableLocator(configuration: .live()),
+            client: client,
+        )
+
+        let result = await provider.fetchQuota()
+        if let pid = launchedPID.value {
+            #expect(try await !processExists(pid, waitingUpTo: .milliseconds(500)))
+            #expect(try await !processGroupExists(pid, waitingUpTo: .milliseconds(500)))
+        }
+
+        guard case .success(let snapshot) = result else {
+            Issue.record("codex did not return quota: \(result)")
+            return
+        }
+        #expect(snapshot.agentID == .codex)
+        #expect(!snapshot.groups.isEmpty)
+        let buckets = snapshot.groups.flatMap(\.buckets)
+        #expect(!buckets.isEmpty)
+        for bucket in buckets {
+            #expect((0...100).contains(bucket.remainingPercent), "\(bucket.title): \(bucket.remainingPercent)%")
+        }
+        #expect(launchedPID.value != nil)
+    }
+
+    private func processGroupExists(_ leader: pid_t, waitingUpTo timeout: Duration) async throws -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if kill(-leader, 0) != 0, errno == ESRCH {
+                return false
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        return true
     }
 }
