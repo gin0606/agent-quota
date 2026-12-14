@@ -101,7 +101,7 @@ struct AgentQuotaStateTests {
         #expect(!state.isAwaitingFirstResult)
     }
 
-    @Test(arguments: [ProviderIssue.notInstalled, .notAuthenticated, .notConnected])
+    @Test(arguments: [ProviderIssue.notInstalled, .notAuthenticated, .notConnected, .waitingForData])
     func setupIssueDiscardsLastSnapshot(issue: ProviderIssue) {
         var state = loadedState()
 

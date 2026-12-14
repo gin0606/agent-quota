@@ -2,8 +2,10 @@
 nonisolated enum ProviderIssue: Hashable, Sendable {
     case notInstalled
     case notAuthenticated
-    /// The agent only reports quota through an integration the user has not enabled.
+    /// The agent only reports quota through an integration that is not enabled or is no longer connected.
     case notConnected
+    /// The integration is enabled, but the agent has not written any quota data yet.
+    case waitingForData
     /// A failure that may resolve on its own, such as a timeout or malformed output.
     case unavailable(reason: String)
 
@@ -11,7 +13,7 @@ nonisolated enum ProviderIssue: Hashable, Sendable {
     /// Transient failures keep the last data, which is still the best known value.
     var invalidatesPreviousSnapshot: Bool {
         switch self {
-        case .notInstalled, .notAuthenticated, .notConnected:
+        case .notInstalled, .notAuthenticated, .notConnected, .waitingForData:
             true
         case .unavailable:
             false
