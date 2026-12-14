@@ -41,22 +41,76 @@ struct AppCompositionTests {
     }
 
     @Test func startsRefreshingOutsideATestHost() async throws {
+        let home = try TemporaryDirectory()
+        let storage = try IsolatedUserDefaults(prefix: "AgentQuotaTests.AppComposition")
+
         let fetches = LockedValue(0)
         let composition = AppComposition(
-            environment: ["PATH": "/usr/bin:/bin"],
+            environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"],
+            userDefaults: storage.defaults,
             makeProviders: countingProviders(fetches),
         )
 
         composition.start()
 
-        #expect(composition.coordinator.autoRefreshInterval == AppComposition.defaultRefreshInterval)
+        #expect(composition.coordinator.autoRefreshInterval == .seconds(300))
         try await waitUntil("the first refresh runs") { fetches.value == 1 }
         composition.coordinator.stopAutoRefresh()
     }
 
+    @Test func respectsPersistedManualRefreshIntervalOnStartAndLoadsInitialClaudeStatus() async throws {
+        let home = try TemporaryDirectory()
+        let storage = try IsolatedUserDefaults(prefix: "AgentQuotaTests.AppComposition")
+
+        let preInstalled = ClaudeStatusLineInstaller.live(environment: ["HOME": home.path])
+        _ = try await preInstalled.install()
+
+        let store = SettingsStore(userDefaults: storage.defaults, registeredAgentIDs: [.agy])
+        store.setRefreshInterval(.manual)
+
+        let fetches = LockedValue(0)
+        let composition = AppComposition(
+            environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"],
+            userDefaults: storage.defaults,
+            makeProviders: countingProviders(fetches),
+        )
+
+        composition.start()
+
+        #expect(composition.coordinator.autoRefreshInterval == nil)
+        try await waitUntil("initial Claude integration status loads on start") {
+            composition.settingsViewModel.claudeIntegrationStatus == .installed(wrapsExistingCommand: false)
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(fetches.value == 0)
+    }
+
+    @Test func wiresSettingsViewModelAndPopoverViewModelToSharedClaudeInstallerAndCoordinator() async throws {
+        let home = try TemporaryDirectory()
+        let storage = try IsolatedUserDefaults(prefix: "AgentQuotaTests.AppComposition")
+
+        let composition = AppComposition(
+            environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"],
+            userDefaults: storage.defaults,
+        )
+
+        #expect(composition.settingsViewModel.cliAgents.map(\.id) == [.agy, .codex])
+
+        await composition.settingsViewModel.enableClaudeIntegration()
+        #expect(composition.settingsViewModel.claudeIntegrationStatus == .installed(wrapsExistingCommand: false))
+        #expect(composition.coordinator.states[.claude]?.issue == .waitingForData)
+        #expect(composition.popoverViewModel.agentStates.first { $0.agentID == .claude }?.issue == .waitingForData)
+        #expect(composition.coordinator.states[.agy]?.isAwaitingFirstResult == true)
+        #expect(composition.coordinator.states[.codex]?.isAwaitingFirstResult == true)
+    }
+
     @Test func registersDefaultProvidersWithSharedClaudeIntegration() async throws {
         let home = try TemporaryDirectory()
-        let composition = AppComposition(environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"])
+        let storage = try IsolatedUserDefaults(prefix: "AgentQuotaTests.AppComposition")
+        let composition = AppComposition(
+            environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"],
+            userDefaults: storage.defaults,
+        )
 
         #expect(composition.coordinator.descriptors.map(\.id) == [.agy, .claude, .codex])
         #expect(composition.coordinator.descriptors.first { $0.id == .claude }?.sourceKind == .passive)
@@ -94,12 +148,18 @@ struct AppCompositionTests {
 
         await composition.coordinator.reloadPassiveSources()
         #expect(composition.coordinator.states[.claude]?.issue == .waitingForData)
+    }
+
+    @Test func sharesSingleClaudeInstallerInstanceAcrossCompositionAndProvider() throws {
+        let home = try TemporaryDirectory()
+        let storage = try IsolatedUserDefaults(prefix: "AgentQuotaTests.AppComposition")
 
         let capturedInstaller = LockedValue<ClaudeStatusLineInstaller?>(nil)
         let capturedProvider = LockedValue<ClaudeQuotaProvider?>(nil)
-        let wiredComposition = AppComposition(environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"]) {
-            locator,
-            installer in
+        let wiredComposition = AppComposition(
+            environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"],
+            userDefaults: storage.defaults,
+        ) { locator, installer in
             capturedInstaller.set(installer)
             let providers = AppComposition.liveProviders(locator: locator, claudeIntegration: installer)
             capturedProvider.set(providers.first { $0.descriptor.id == .claude } as? ClaudeQuotaProvider)

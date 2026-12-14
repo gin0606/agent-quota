@@ -4,6 +4,25 @@ import Synchronization
 
 @testable import AgentQuota
 
+/// An isolated `UserDefaults` suite removed when the value is released.
+final class IsolatedUserDefaults {
+    let suiteName: String
+    let defaults: UserDefaults
+
+    init(prefix: String = "AgentQuotaTests") throws {
+        suiteName = "\(prefix).\(UUID().uuidString)"
+        guard let suite = UserDefaults(suiteName: suiteName) else {
+            throw TestFailure("Could not create isolated UserDefaults suite \(suiteName)")
+        }
+        suite.removePersistentDomain(forName: suiteName)
+        defaults = suite
+    }
+
+    deinit {
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+}
+
 /// A directory removed when the value is released.
 final class TemporaryDirectory: Sendable {
     let url: URL

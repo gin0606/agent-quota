@@ -1,24 +1,61 @@
+import AppKit
 import Foundation
 
 /// Builds the app's object graph from concrete providers and infrastructure.
 final class AppComposition {
-    static let defaultRefreshInterval: Duration = .seconds(5 * 60)
-
+    let settingsStore: SettingsStore
     let coordinator: QuotaCoordinator
     let claudeIntegration: ClaudeStatusLineInstaller
+    let loginItemController: any LoginItemControlling
+    let popoverViewModel: PopoverViewModel
+    let settingsViewModel: SettingsViewModel
     let isTestHost: Bool
 
     /// `makeProviders` builds the providers in their default order and is replaceable in tests.
     init(
         environment: [String: String] = ProcessInfo.processInfo.environment,
+        userDefaults: UserDefaults? = nil,
+        loginItemController: any LoginItemControlling = LoginItemController(),
+        clock: any WallClock = SystemWallClock(),
         makeProviders: @MainActor (ExecutableLocator, ClaudeStatusLineInstaller) -> [any QuotaProvider] =
             AppComposition.liveProviders,
+        onQuit: @escaping @MainActor () -> Void = { NSApplication.shared.terminate(nil) },
     ) {
-        isTestHost = Self.isTestHost(environment: environment)
+        let runningInTestHost = Self.isTestHost(environment: environment)
+        isTestHost = runningInTestHost
+
         let locator = ExecutableLocator(configuration: .live(environment: environment))
-        let installer = ClaudeStatusLineInstaller.live(environment: environment)
+        let installer = ClaudeStatusLineInstaller.live(environment: environment, clock: clock)
         claudeIntegration = installer
-        coordinator = QuotaCoordinator(registry: ProviderRegistry(providers: makeProviders(locator, installer)))
+        self.loginItemController = loginItemController
+
+        let registry = ProviderRegistry(providers: makeProviders(locator, installer))
+        let registeredIDs = registry.descriptors.map(\.id)
+
+        if let userDefaults {
+            settingsStore = SettingsStore(userDefaults: userDefaults, registeredAgentIDs: registeredIDs)
+        } else if runningInTestHost {
+            settingsStore = SettingsStore(registeredAgentIDs: registeredIDs)
+        } else {
+            settingsStore = SettingsStore(userDefaults: .standard, registeredAgentIDs: registeredIDs)
+        }
+
+        coordinator = QuotaCoordinator(
+            registry: registry,
+            settingsStore: settingsStore,
+            clock: clock,
+        )
+        popoverViewModel = PopoverViewModel(
+            coordinator: coordinator,
+            clock: clock,
+            onQuit: onQuit,
+        )
+        settingsViewModel = SettingsViewModel(
+            settingsStore: settingsStore,
+            coordinator: coordinator,
+            loginItemController: loginItemController,
+            claudeIntegration: installer,
+        )
     }
 
     static func liveProviders(
@@ -32,11 +69,14 @@ final class AppComposition {
         ]
     }
 
-    /// Starts background refreshing, unless the app was launched only to host tests, where running
-    /// the user's agent CLIs would be a side effect of the test run.
+    /// Starts background refreshing according to persisted settings and loads initial external
+    /// integration state, unless the app was launched only to host tests.
     func start() {
         guard !isTestHost else { return }
-        coordinator.startAutoRefresh(every: Self.defaultRefreshInterval)
+        coordinator.startAutoRefresh()
+        Task { [weak settingsViewModel] in
+            await settingsViewModel?.reloadExternalState()
+        }
     }
 
     /// Whether the process was launched by Xcode to host a test bundle.
