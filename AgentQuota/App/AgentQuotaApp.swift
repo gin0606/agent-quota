@@ -1,10 +1,3 @@
-//
-//  AgentQuotaApp.swift
-//  AgentQuota
-//
-//  Created by gin0606 on 2026/12/06.
-//
-
 import SwiftUI
 
 @main
@@ -17,9 +10,22 @@ struct AgentQuotaApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra("AgentQuota", systemImage: "gauge.with.dots.needle.67percent") {
-            ContentView()
+        MenuBarExtra {
+            PopoverView(viewModel: composition.popoverViewModel)
+                .frame(maxHeight: PopoverView.maxPopoverHeight)
+        } label: {
+            Label("AgentQuota", image: .menuBarIcon)
         }
         .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView(viewModel: composition.settingsViewModel)
+                .frame(
+                    minHeight: SettingsView.minWindowHeight,
+                    idealHeight: SettingsView.idealWindowHeight,
+                    maxHeight: SettingsView.maxWindowHeight,
+                )
+        }
+        .windowResizability(.contentSize)
     }
 }
