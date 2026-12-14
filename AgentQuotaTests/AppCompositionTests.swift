@@ -16,8 +16,8 @@ struct AppCompositionTests {
     /// Providers that count their fetches instead of running a CLI.
     private func countingProviders(
         _ fetches: LockedValue<Int>
-    ) -> @MainActor @Sendable (ExecutableLocator) -> [any QuotaProvider] {
-        { _ in
+    ) -> @MainActor @Sendable (ExecutableLocator, ClaudeStatusLineInstaller) -> [any QuotaProvider] {
+        { _, _ in
             [
                 FakeProvider("agy") {
                     fetches.update { $0 += 1 }
@@ -54,9 +54,60 @@ struct AppCompositionTests {
         composition.coordinator.stopAutoRefresh()
     }
 
-    @Test func registersTheAgyProviderByDefault() {
-        let composition = AppComposition(environment: ProcessInfo.processInfo.environment)
+    @Test func registersDefaultProvidersWithSharedClaudeIntegration() async throws {
+        let home = try TemporaryDirectory()
+        let composition = AppComposition(environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"])
 
-        #expect(composition.coordinator.descriptors.map(\.id) == [.agy])
+        #expect(composition.coordinator.descriptors.map(\.id) == [.agy, .claude])
+        #expect(composition.coordinator.descriptors.first { $0.id == .claude }?.sourceKind == .passive)
+
+        let expectedClaudeDir = home.url.appendingPathComponent(".claude", isDirectory: true)
+        let expectedSupportDir =
+            home.url
+            .appendingPathComponent("Library", isDirectory: true)
+            .appendingPathComponent("Application Support", isDirectory: true)
+            .appendingPathComponent("AgentQuota", isDirectory: true)
+        #expect(
+            composition.claudeIntegration.settingsFileURL == expectedClaudeDir.appendingPathComponent("settings.json")
+        )
+        #expect(
+            composition.claudeIntegration.rateLimitsFileURL
+                == expectedSupportDir.appendingPathComponent("claude-rate-limits.json")
+        )
+
+        await composition.coordinator.reloadPassiveSources()
+        #expect(composition.coordinator.states[.claude]?.issue == .notConnected)
+
+        _ = try await composition.claudeIntegration.install()
+        #expect(FileManager.default.fileExists(atPath: expectedClaudeDir.appendingPathComponent("settings.json").path))
+        #expect(
+            FileManager.default.fileExists(
+                atPath: expectedSupportDir.appendingPathComponent("claude-statusline-wrapper.sh").path
+            )
+        )
+        #expect(
+            FileManager.default.fileExists(
+                atPath: expectedSupportDir.appendingPathComponent("claude-statusline-state.json").path
+            )
+        )
+
+        await composition.coordinator.reloadPassiveSources()
+        #expect(composition.coordinator.states[.claude]?.issue == .waitingForData)
+
+        let capturedInstaller = LockedValue<ClaudeStatusLineInstaller?>(nil)
+        let capturedProvider = LockedValue<ClaudeQuotaProvider?>(nil)
+        let wiredComposition = AppComposition(environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"]) {
+            locator,
+            installer in
+            capturedInstaller.set(installer)
+            let providers = AppComposition.liveProviders(locator: locator, claudeIntegration: installer)
+            capturedProvider.set(providers.first { $0.descriptor.id == .claude } as? ClaudeQuotaProvider)
+            return providers
+        }
+        let passedInstaller = try #require(capturedInstaller.value)
+        let claudeProvider = try #require(capturedProvider.value)
+        let providerInstaller = try #require(claudeProvider.integration as? ClaudeStatusLineInstaller)
+        #expect(passedInstaller.serializerID == wiredComposition.claudeIntegration.serializerID)
+        #expect(providerInstaller.serializerID == wiredComposition.claudeIntegration.serializerID)
     }
 }

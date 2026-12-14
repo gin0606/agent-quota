@@ -5,21 +5,29 @@ final class AppComposition {
     static let defaultRefreshInterval: Duration = .seconds(5 * 60)
 
     let coordinator: QuotaCoordinator
+    let claudeIntegration: ClaudeStatusLineInstaller
     let isTestHost: Bool
 
     /// `makeProviders` builds the providers in their default order and is replaceable in tests.
     init(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        makeProviders: @MainActor (ExecutableLocator) -> [any QuotaProvider] = AppComposition.liveProviders,
+        makeProviders: @MainActor (ExecutableLocator, ClaudeStatusLineInstaller) -> [any QuotaProvider] =
+            AppComposition.liveProviders,
     ) {
         isTestHost = Self.isTestHost(environment: environment)
         let locator = ExecutableLocator(configuration: .live(environment: environment))
-        coordinator = QuotaCoordinator(registry: ProviderRegistry(providers: makeProviders(locator)))
+        let installer = ClaudeStatusLineInstaller.live(environment: environment)
+        claudeIntegration = installer
+        coordinator = QuotaCoordinator(registry: ProviderRegistry(providers: makeProviders(locator, installer)))
     }
 
-    static func liveProviders(locator: ExecutableLocator) -> [any QuotaProvider] {
+    static func liveProviders(
+        locator: ExecutableLocator,
+        claudeIntegration: ClaudeStatusLineInstaller,
+    ) -> [any QuotaProvider] {
         [
-            AgyQuotaProvider(locator: locator)
+            AgyQuotaProvider(locator: locator),
+            ClaudeQuotaProvider(installer: claudeIntegration),
         ]
     }
 
