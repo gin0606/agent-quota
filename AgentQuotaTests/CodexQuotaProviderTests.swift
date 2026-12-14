@@ -27,15 +27,10 @@ struct CodexQuotaProviderTests {
     private func provider(
         client: CodexAppServerClient = CodexAppServerClient(),
         timeout: Duration = .seconds(10),
-        shell: String? = nil,
-    ) throws -> CodexQuotaProvider {
-        let defaultShell = try directory.makeScript(
-            "zsh",
-            body: "printf '__AGENT_QUOTA_PATH_BEGIN__/nonexistent__AGENT_QUOTA_PATH_END__'",
-        )
+    ) -> CodexQuotaProvider {
         let locator = ExecutableLocator(
             configuration: .init(
-                environment: ["PATH": "/usr/bin:/bin", "SHELL": shell ?? defaultShell.path, "HOME": directory.path],
+                environment: ["PATH": "/usr/bin:/bin", "HOME": directory.path],
                 standardDirectories: [directory.path],
             )
         )
@@ -47,12 +42,39 @@ struct CodexQuotaProviderTests {
         )
     }
 
-    @Test func reportsMissingCLIAsNotInstalled() async throws {
-        #expect(try await provider().fetchQuota() == .failure(.notInstalled))
+    @Test func reportsMissingCLIAsNotInstalled() async {
+        #expect(await provider().fetchQuota() == .failure(.notInstalled))
     }
 
-    @Test func doesNotReportUninstalledWhenSearchWasIncomplete() async throws {
-        #expect(codexIsUnavailable(try await provider(shell: "/usr/bin/false").fetchQuota()))
+    @Test func usesCustomExecutablePathOverDiscoveredBinary() async throws {
+        try directory.makeScript("codex", body: "exit 1")
+        let customDir = try TemporaryDirectory()
+        let reply = #"{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300}}}}"#
+        let customBinary = try customDir.makeScript(
+            "custom-codex",
+            body: """
+                [ "$1 $2" = "app-server --stdio" ] || exit 64
+                IFS= read -r _ || exit 1
+                printf '%s\\n' '{"id":1,"result":{}}'
+                IFS= read -r _ || exit 1
+                IFS= read -r _ || exit 1
+                printf '%s\\n' '\(reply)'
+                """,
+        )
+
+        let result = await provider().fetchQuota(executablePath: customBinary.path)
+
+        let snapshot = try codexExtractSnapshot(result)
+        #expect(snapshot.groups[0].buckets[0].remainingPercent == 88)
+    }
+
+    @Test func reportsInvalidCustomExecutablePathSeparatelyFromNotInstalled() async throws {
+        try directory.makeScript("codex", body: "exit 0")
+        let missingPath = directory.file("does-not-exist").path
+
+        let result = await provider().fetchQuota(executablePath: missingPath)
+
+        #expect(result == .failure(.configuredExecutableNotFound(path: missingPath)))
     }
 
     @Test func fetchesAndNormalizesQuotaFromCodexStub() async throws {
@@ -74,7 +96,7 @@ struct CodexQuotaProviderTests {
                 """,
         )
 
-        let result = try await provider().fetchQuota()
+        let result = await provider().fetchQuota()
 
         let snapshot = try codexExtractSnapshot(result)
         #expect(snapshot.agentID == .codex)
@@ -99,7 +121,7 @@ struct CodexQuotaProviderTests {
                 """,
         )
 
-        #expect(try await provider().fetchQuota() == .failure(.notAuthenticated))
+        #expect(await provider().fetchQuota() == .failure(.notAuthenticated))
     }
 
     @Test func reportsEmptyWindowsAsNotAuthenticated() async throws {
@@ -114,7 +136,7 @@ struct CodexQuotaProviderTests {
                 """,
         )
 
-        #expect(try await provider().fetchQuota() == .failure(.notAuthenticated))
+        #expect(await provider().fetchQuota() == .failure(.notAuthenticated))
     }
 
     @Test func reportsUnknownRPCErrorTimeoutAndMalformedOutputAsUnavailable() async throws {
@@ -128,14 +150,14 @@ struct CodexQuotaProviderTests {
                 printf '%s\\n' '{"id":2,"error":{"code":-32603,"message":"backend overloaded"}}'
                 """,
         )
-        #expect(codexIsUnavailable(try await provider().fetchQuota()))
+        #expect(codexIsUnavailable(await provider().fetchQuota()))
 
         try directory.makeScript("codex", body: "sleep 30")
-        let timeoutResult = try await provider(timeout: .milliseconds(300)).fetchQuota()
+        let timeoutResult = await provider(timeout: .milliseconds(300)).fetchQuota()
         #expect(timeoutResult == .failure(.unavailable(reason: "codex did not respond in time")))
 
         try directory.makeScript("codex", body: "echo 'not-json'")
-        #expect(codexIsUnavailable(try await provider().fetchQuota()))
+        #expect(codexIsUnavailable(await provider().fetchQuota()))
     }
 
     @MainActor
@@ -154,7 +176,7 @@ struct CodexQuotaProviderTests {
         let launchedOnMainThread = LockedValue<Bool?>(nil)
         var client = CodexAppServerClient()
         client.willLaunch = { launchedOnMainThread.set(isOnMainThread()) }
-        let codexProvider = try provider(client: client)
+        let codexProvider = provider(client: client)
 
         #expect(isOnMainThread())
         let snapshot = try codexExtractSnapshot(await codexProvider.fetchQuota())
@@ -180,7 +202,7 @@ struct CodexQuotaProviderTests {
         try "#!/usr/bin/env fake-node\n".write(to: codexURL, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: codexURL.path)
 
-        var codexProvider = try provider()
+        var codexProvider = provider()
         codexProvider.environment = ["PATH": "/usr/bin:/bin"]
 
         let snapshot = try codexExtractSnapshot(await codexProvider.fetchQuota())
@@ -212,7 +234,7 @@ struct CodexQuotaProviderTests {
         let symlinkCodex = directory.file("codex")
         try FileManager.default.createSymbolicLink(at: symlinkCodex, withDestinationURL: targetCodex)
 
-        var codexProvider = try provider()
+        var codexProvider = provider()
         codexProvider.environment = ["PATH": "/usr/bin:/bin", "CODEX_HOME": "/custom/codex"]
 
         let snapshot = try codexExtractSnapshot(await codexProvider.fetchQuota())

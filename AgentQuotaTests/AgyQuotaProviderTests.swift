@@ -256,29 +256,45 @@ struct AgyQuotaProviderTests {
         directory = try TemporaryDirectory()
     }
 
-    /// `shell` is the login shell asked for `PATH`; by default one whose `PATH` has no agy.
-    private func provider(timeout: Duration = .seconds(10), shell: String? = nil) throws -> AgyQuotaProvider {
-        let defaultShell = try directory.makeScript(
-            "zsh",
-            body: "printf '__AGENT_QUOTA_PATH_BEGIN__/nonexistent__AGENT_QUOTA_PATH_END__'",
-        )
+    private func provider(timeout: Duration = .seconds(10)) -> AgyQuotaProvider {
         let locator = ExecutableLocator(
             configuration: .init(
-                environment: ["PATH": "/usr/bin:/bin", "SHELL": shell ?? defaultShell.path, "HOME": directory.path],
+                environment: ["PATH": "/usr/bin:/bin", "HOME": directory.path],
                 standardDirectories: [directory.path],
             )
         )
         return AgyQuotaProvider(locator: locator, clock: FixedClock(now: fetchedAt), timeout: timeout)
     }
 
-    @Test func reportsMissingCLIAsNotInstalled() async throws {
-        #expect(try await provider().fetchQuota() == .failure(.notInstalled))
+    @Test func reportsMissingCLIAsNotInstalled() async {
+        #expect(await provider().fetchQuota() == .failure(.notInstalled))
     }
 
-    @Test func doesNotReportUninstalledWhenTheSearchWasIncomplete() async throws {
-        let result = try await provider(shell: "/usr/bin/false").fetchQuota()
+    @Test func usesCustomExecutablePathOverDiscoveredBinary() async throws {
+        try directory.makeScript("agy", body: "echo 'wrong binary' >&2; exit 1")
+        let customDir = try TemporaryDirectory()
+        let fixture = customDir.file("fixture.json")
+        try twoGroupsJSON.write(to: fixture, atomically: true, encoding: .utf8)
+        let customBinary = try customDir.makeScript(
+            "custom-agy",
+            body: """
+                [ "$1 $2" = "usage --json" ] || exit 64
+                cat "\(fixture.path)"
+                """,
+        )
 
-        #expect(isUnavailable(result))
+        let result = await provider().fetchQuota(executablePath: customBinary.path)
+
+        #expect(result == parse(twoGroupsJSON))
+    }
+
+    @Test func reportsInvalidCustomExecutablePathSeparatelyFromNotInstalled() async throws {
+        try directory.makeScript("agy", body: "exit 0")
+        let missingPath = directory.file("does-not-exist").path
+
+        let result = await provider().fetchQuota(executablePath: missingPath)
+
+        #expect(result == .failure(.configuredExecutableNotFound(path: missingPath)))
     }
 
     @Test func runsUsageCommandAndParsesItsOutput() async throws {
@@ -292,7 +308,7 @@ struct AgyQuotaProviderTests {
                 """,
         )
 
-        let result = try await provider().fetchQuota()
+        let result = await provider().fetchQuota()
 
         #expect(result == parse(twoGroupsJSON))
         #expect(try snapshot(result).groups.count == 2)
@@ -302,7 +318,7 @@ struct AgyQuotaProviderTests {
         try directory.makeScript("agy", body: "sleep 30")
         let start = ContinuousClock.now
 
-        let result = try await provider(timeout: .milliseconds(300)).fetchQuota()
+        let result = await provider(timeout: .milliseconds(300)).fetchQuota()
 
         #expect(result == .failure(.unavailable(reason: "agy did not respond in time")))
         #expect(ContinuousClock.now - start < .seconds(5))
@@ -318,13 +334,13 @@ struct AgyQuotaProviderTests {
                 """,
         )
 
-        #expect(try await provider().fetchQuota() == .failure(.notAuthenticated))
+        #expect(await provider().fetchQuota() == .failure(.notAuthenticated))
     }
 
     @Test func reportsMalformedOutputAsUnavailable() async throws {
         try directory.makeScript("agy", body: "echo '{\"status\":'")
 
-        #expect(isUnavailable(try await provider().fetchQuota()))
+        #expect(isUnavailable(await provider().fetchQuota()))
     }
 }
 

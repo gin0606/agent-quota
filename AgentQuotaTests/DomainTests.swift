@@ -101,7 +101,13 @@ struct AgentQuotaStateTests {
         #expect(!state.isAwaitingFirstResult)
     }
 
-    @Test(arguments: [ProviderIssue.notInstalled, .notAuthenticated, .notConnected, .waitingForData])
+    @Test(arguments: [
+        ProviderIssue.notInstalled,
+        .configuredExecutableNotFound(path: "/custom/agy"),
+        .notAuthenticated,
+        .notConnected,
+        .waitingForData,
+    ])
     func setupIssueDiscardsLastSnapshot(issue: ProviderIssue) {
         var state = loadedState()
 

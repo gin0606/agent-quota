@@ -34,7 +34,7 @@ struct LiveProviderIntegrationTests {
     /// The model clamps fractions and reads a missing one as nothing remaining, so a change in how agy
     /// reports them (as percentages, or under another name) would only show up in its raw output.
     @Test func agyReportsBucketsInTheFormatTheParserReads() async throws {
-        guard case .found(let agy) = await ExecutableLocator(configuration: .live()).locate("agy") else {
+        guard case .found(let agy) = ExecutableLocator(configuration: .live()).locate("agy") else {
             Issue.record("agy is not installed")
             return
         }

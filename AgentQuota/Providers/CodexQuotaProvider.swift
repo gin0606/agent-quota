@@ -7,8 +7,14 @@ extension AgentID {
 /// Reads quota via `codex app-server --stdio` JSON-RPC (`account/rateLimits/read`).
 nonisolated struct CodexQuotaProvider: QuotaProvider {
     static let defaultTimeout: Duration = .seconds(15)
+    private static let executableName = "codex"
 
-    let descriptor = AgentDescriptor(id: .codex, displayName: "Codex", sourceKind: .polled)
+    let descriptor = AgentDescriptor(
+        id: .codex,
+        displayName: "Codex",
+        sourceKind: .polled,
+        defaultExecutableName: executableName,
+    )
     let locator: ExecutableLocator
     var client = CodexAppServerClient()
     var clock: any WallClock = SystemWallClock()
@@ -17,31 +23,28 @@ nonisolated struct CodexQuotaProvider: QuotaProvider {
 
     @concurrent
     func fetchQuota() async -> ProviderFetchResult {
-        let executable: URL
-        switch await locator.locate("codex") {
-        case .found(let url):
-            executable = url
-        case .notFound:
-            return .failure(.notInstalled)
-        case .searchIncomplete:
-            // Not known to be missing, so keep the last values rather than reporting it uninstalled.
-            return .failure(.unavailable(reason: "codex was not found and the login shell's PATH could not be read"))
-        }
+        await fetchQuota(executablePath: nil)
+    }
 
-        do {
-            let responseLine = try await client.fetchRateLimits(
-                executableURL: executable,
-                environment: Self.childEnvironment(for: executable, base: environment),
-                timeout: timeout,
-            )
-            return CodexRateLimitsParser.parseRPCResponse(responseLine, fetchedAt: clock.now)
-        } catch let error as CodexAppServerClientError {
-            return .failure(Self.mapClientError(error))
-        } catch is CancellationError {
-            return .failure(.unavailable(reason: "codex was stopped before it finished"))
-        } catch {
-            return .failure(.unavailable(reason: "codex failed unexpectedly"))
-        }
+    @concurrent
+    func fetchQuota(executablePath: String?) async -> ProviderFetchResult {
+        await locator.locate(Self.executableName, customPath: executablePath)
+            .mapToFetchResult { executable in
+                do {
+                    let responseLine = try await client.fetchRateLimits(
+                        executableURL: executable,
+                        environment: Self.childEnvironment(for: executable, base: environment),
+                        timeout: timeout,
+                    )
+                    return CodexRateLimitsParser.parseRPCResponse(responseLine, fetchedAt: clock.now)
+                } catch let error as CodexAppServerClientError {
+                    return .failure(Self.mapClientError(error))
+                } catch is CancellationError {
+                    return .failure(.unavailable(reason: "codex was stopped before it finished"))
+                } catch {
+                    return .failure(.unavailable(reason: "codex failed unexpectedly"))
+                }
+            }
     }
 
     /// Appends the directory holding `codex` (and its resolved symlink target, plus standard install
