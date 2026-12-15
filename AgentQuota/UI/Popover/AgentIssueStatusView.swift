@@ -9,7 +9,7 @@ struct AgentIssueStatusView: View {
     var body: some View {
         switch issue {
         case .notInstalled:
-            AgentStatusMessageRow(
+            AgentStatusMessageView(
                 icon: "terminal",
                 tint: .secondary,
                 title: "CLI Not Found",
@@ -20,14 +20,14 @@ struct AgentIssueStatusView: View {
         case .configuredExecutableNotFound(let path):
             configuredPathMissingView(path: path)
         case .notAuthenticated:
-            AgentStatusMessageRow(
+            AgentStatusMessageView(
                 icon: "person.crop.circle.badge.exclamationmark",
                 tint: .orange,
                 title: "Sign-In Required",
                 message: "Sign in to \(displayName) in your terminal, then refresh.",
             )
         case .notConnected:
-            AgentStatusMessageRow(
+            AgentStatusMessageView(
                 icon: "link.badge.plus",
                 tint: .blue,
                 title: "Integration Not Connected",
@@ -36,14 +36,14 @@ struct AgentIssueStatusView: View {
                 onAction: onOpenSettings,
             )
         case .waitingForData:
-            AgentStatusMessageRow(
+            AgentStatusMessageView(
                 icon: "hourglass",
                 tint: .blue,
                 title: "Waiting for Initial Data",
                 message: "Connected. Quota will appear here after your next \(displayName) prompt.",
             )
         case .unavailable(let reason):
-            AgentStatusMessageRow(
+            AgentStatusMessageView(
                 icon: "exclamationmark.triangle.fill",
                 tint: .red,
                 title: "Unable to Load Quota",
@@ -61,30 +61,17 @@ struct AgentIssueStatusView: View {
     }
 
     private func configuredPathMissingView(path: String) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            configuredPathHeader(path: path)
-
-            HStack {
-                Spacer()
-                Button("Open Settings…", action: onOpenSettings)
-                    .controlSize(.small)
-            }
-        }
-    }
-
-    private func configuredPathHeader(path: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
+        VStack(spacing: 10) {
             Image(systemName: "exclamationmark.magnifyingglass")
-                .font(.subheadline)
+                .font(.system(size: 24, weight: .light))
                 .foregroundStyle(.orange)
-                .frame(width: 16, alignment: .center)
-                .padding(.top, 1)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(spacing: 6) {
                 Text("Configured Executable Not Found")
-                    .font(.caption.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
+                    .multilineTextAlignment(.center)
 
                 Text(path)
                     .font(.caption2.monospaced())
@@ -92,19 +79,24 @@ struct AgentIssueStatusView: View {
                     .lineLimit(2)
                     .truncationMode(.middle)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
                     .background(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(Color.primary.opacity(0.06))
                     )
             }
+
+            Button("Open Settings…", action: onOpenSettings)
+                .controlSize(.small)
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 20)
+        .frame(maxWidth: .infinity, minHeight: 180)
     }
 }
 
-struct AgentStatusMessageRow: View {
+struct AgentStatusMessageView: View {
     let icon: String
     let tint: Color
     let title: String
@@ -129,33 +121,26 @@ struct AgentStatusMessageRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .top, spacing: 8) {
+        ContentUnavailableView {
+            Label {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+            } icon: {
                 Image(systemName: icon)
-                    .font(.subheadline)
+                    .font(.system(size: 24, weight: .light))
                     .foregroundStyle(tint)
-                    .frame(width: 16, alignment: .center)
-                    .padding(.top, 1)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
-
+        } description: {
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } actions: {
             if let actionTitle, let onAction {
-                HStack {
-                    Spacer()
-                    Button(actionTitle, action: onAction)
-                        .controlSize(.small)
-                }
+                Button(actionTitle, action: onAction)
+                    .controlSize(.small)
             }
         }
+        .frame(maxWidth: .infinity, minHeight: 180)
     }
 }

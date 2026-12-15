@@ -85,4 +85,57 @@ struct PopoverViewModelTests {
         viewModel.quit()
         #expect(quitCalled)
     }
+
+    @Test func defaultsToFirstEnabledAgentAndPersistsUserSelectionWithoutAutoSwitching() async throws {
+        let storage = try IsolatedUserDefaults(prefix: "AgentQuotaTests.SelectedAgent")
+        let persistence = UserDefaultsSelectedAgentPersistence(userDefaults: storage.defaults)
+
+        let store = SettingsStore(registeredAgentIDs: [agy, claude, codex])
+        let coordinator = QuotaCoordinator(
+            registry: ProviderRegistry(providers: [
+                FakeProvider("agy") { .success(makeSnapshot("agy", remaining: 0.05)) },
+                FakeProvider("claude", sourceKind: .passive) { .failure(.notConnected) },
+                FakeProvider("codex") { .success(makeSnapshot("codex", remaining: 0.90)) },
+            ]),
+            settingsStore: store,
+        )
+        let viewModel = PopoverViewModel(
+            coordinator: coordinator,
+            selectedAgentPersistence: persistence,
+        )
+
+        #expect(viewModel.selectedAgentID == agy)
+
+        viewModel.selectAgent(codex)
+        #expect(viewModel.selectedAgentID == codex)
+        #expect(persistence.loadSelectedAgentID() == codex)
+
+        await viewModel.refreshAll()
+        #expect(viewModel.selectedAgentID == codex)
+
+        let reopenedViewModel = PopoverViewModel(
+            coordinator: coordinator,
+            selectedAgentPersistence: persistence,
+        )
+        #expect(reopenedViewModel.selectedAgentID == codex)
+
+        store.setAgentEnabled(false, for: codex)
+        #expect(reopenedViewModel.selectedAgentID == agy)
+
+        store.setAgentEnabled(true, for: codex)
+        #expect(reopenedViewModel.selectedAgentID == codex)
+
+        reopenedViewModel.selectAdjacentAgent(offset: 1)
+        #expect(reopenedViewModel.selectedAgentID == codex)
+        reopenedViewModel.selectAdjacentAgent(offset: -1)
+        #expect(reopenedViewModel.selectedAgentID == claude)
+        reopenedViewModel.selectAdjacentAgent(offset: -5)
+        #expect(reopenedViewModel.selectedAgentID == agy)
+
+        store.setAgentEnabled(false, for: agy)
+        store.setAgentEnabled(false, for: claude)
+        store.setAgentEnabled(false, for: codex)
+        #expect(reopenedViewModel.selectedAgentID == nil)
+        #expect(reopenedViewModel.selectedAgentState == nil)
+    }
 }

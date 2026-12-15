@@ -32,12 +32,19 @@ final class AppComposition {
         let registry = ProviderRegistry(providers: makeProviders(locator, installer))
         let registeredIDs = registry.descriptors.map(\.id)
 
-        if let userDefaults {
-            settingsStore = SettingsStore(userDefaults: userDefaults, registeredAgentIDs: registeredIDs)
-        } else if runningInTestHost {
-            settingsStore = SettingsStore(registeredAgentIDs: registeredIDs)
+        let resolvedUserDefaults: UserDefaults? =
+            if let userDefaults {
+                userDefaults
+            } else if runningInTestHost {
+                nil
+            } else {
+                .standard
+            }
+
+        if let resolvedUserDefaults {
+            settingsStore = SettingsStore(userDefaults: resolvedUserDefaults, registeredAgentIDs: registeredIDs)
         } else {
-            settingsStore = SettingsStore(userDefaults: .standard, registeredAgentIDs: registeredIDs)
+            settingsStore = SettingsStore(registeredAgentIDs: registeredIDs)
         }
 
         coordinator = QuotaCoordinator(
@@ -45,9 +52,13 @@ final class AppComposition {
             settingsStore: settingsStore,
             clock: clock,
         )
+        let selectedAgentPersistence = resolvedUserDefaults.map { defaults in
+            UserDefaultsSelectedAgentPersistence(userDefaults: defaults)
+        }
         popoverViewModel = PopoverViewModel(
             coordinator: coordinator,
             clock: clock,
+            selectedAgentPersistence: selectedAgentPersistence,
             onQuit: onQuit,
         )
         settingsViewModel = SettingsViewModel(

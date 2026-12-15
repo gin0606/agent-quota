@@ -20,11 +20,30 @@ enum QuotaHealthLevel: Equatable {
     var barColor: Color {
         switch self {
         case .healthy:
-            .green
+            Color(red: 0.44, green: 0.56, blue: 0.70)
         case .caution:
             .orange
         case .critical:
             .red
+        }
+    }
+
+    func barColor(for colorScheme: ColorScheme) -> Color {
+        switch self {
+        case .healthy:
+            if colorScheme == .dark {
+                Color(red: 0.63, green: 0.72, blue: 0.82)
+            } else {
+                Color(red: 0.29, green: 0.42, blue: 0.58)
+            }
+        case .caution:
+            .orange
+        case .critical:
+            if colorScheme == .dark {
+                Color(red: 1.0, green: 0.36, blue: 0.36)
+            } else {
+                Color(red: 0.84, green: 0.16, blue: 0.16)
+            }
         }
     }
 

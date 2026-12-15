@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SnapshotTesting
 import SwiftUI
@@ -9,87 +10,65 @@ import Testing
 @MainActor
 struct PopoverSnapshotTests {
     @Test func normalMixedLight() {
-        let view = makeSnapshotHostView(
-            PopoverView(viewModel: Self.normalMixedViewModel(), autoRefreshOnAppear: false),
-            colorScheme: .light,
-        )
-        assertSnapshot(of: view, as: .image)
+        assertSnapshot(of: Self.host(Self.normalMixedViewModel(), scheme: .light), as: .image)
     }
 
     @Test func normalMixedDark() {
-        let view = makeSnapshotHostView(
-            PopoverView(viewModel: Self.normalMixedViewModel(), autoRefreshOnAppear: false),
-            colorScheme: .dark,
-        )
-        assertSnapshot(of: view, as: .image)
+        assertSnapshot(of: Self.host(Self.normalMixedViewModel(), scheme: .dark), as: .image)
     }
 
     @Test func loadingLight() {
-        let view = makeSnapshotHostView(
-            PopoverView(viewModel: PreviewFixtures.loadingPopoverViewModel(), autoRefreshOnAppear: false),
-            colorScheme: .light,
-        )
-        assertSnapshot(of: view, as: .image)
+        assertSnapshot(of: Self.host(PreviewFixtures.loadingPopoverViewModel(), scheme: .light), as: .image)
     }
 
     @Test func loadingDark() {
-        let view = makeSnapshotHostView(
-            PopoverView(viewModel: PreviewFixtures.loadingPopoverViewModel(), autoRefreshOnAppear: false),
-            colorScheme: .dark,
-        )
-        assertSnapshot(of: view, as: .image)
+        assertSnapshot(of: Self.host(PreviewFixtures.loadingPopoverViewModel(), scheme: .dark), as: .image)
     }
 
     @Test func transientFailureLight() {
-        let view = makeSnapshotHostView(
-            PopoverView(viewModel: Self.transientFailureViewModel(), autoRefreshOnAppear: false),
-            colorScheme: .light,
-        )
-        assertSnapshot(of: view, as: .image)
+        assertSnapshot(of: Self.host(Self.transientFailureViewModel(), scheme: .light), as: .image)
     }
 
     @Test func transientFailureDark() {
-        let view = makeSnapshotHostView(
-            PopoverView(viewModel: Self.transientFailureViewModel(), autoRefreshOnAppear: false),
-            colorScheme: .dark,
-        )
-        assertSnapshot(of: view, as: .image)
+        assertSnapshot(of: Self.host(Self.transientFailureViewModel(), scheme: .dark), as: .image)
     }
 
     @Test func diagnosticAndExpiredStatesLight() {
-        let view = makeSnapshotHostView(
-            PopoverView(viewModel: Self.diagnosticAndExpiredStatesViewModel(), autoRefreshOnAppear: false),
-            colorScheme: .light,
-        )
-        assertSnapshot(of: view, as: .image)
+        assertSnapshot(of: Self.host(Self.diagnosticAndExpiredStatesViewModel(), scheme: .light), as: .image)
     }
 
     @Test func diagnosticAndExpiredStatesDark() {
-        let view = makeSnapshotHostView(
-            PopoverView(viewModel: Self.diagnosticAndExpiredStatesViewModel(), autoRefreshOnAppear: false),
-            colorScheme: .dark,
-        )
-        assertSnapshot(of: view, as: .image)
+        assertSnapshot(of: Self.host(Self.diagnosticAndExpiredStatesViewModel(), scheme: .dark), as: .image)
     }
 
     @Test func constrainedHeightScrollLight() {
-        let view = makeSnapshotHostView(
-            PopoverView(viewModel: Self.diagnosticAndExpiredStatesViewModel(), autoRefreshOnAppear: false)
-                .frame(maxHeight: PopoverView.maxPopoverHeight),
-            colorScheme: .light,
-            size: CGSize(width: PopoverView.popoverWidth, height: PopoverView.maxPopoverHeight),
+        assertSnapshot(
+            of: Self.constrainedHost(Self.diagnosticAndExpiredStatesViewModel(), scheme: .light),
+            as: .image,
         )
-        assertSnapshot(of: view, as: .image)
     }
 
     @Test func constrainedHeightScrollDark() {
-        let view = makeSnapshotHostView(
-            PopoverView(viewModel: Self.diagnosticAndExpiredStatesViewModel(), autoRefreshOnAppear: false)
+        assertSnapshot(
+            of: Self.constrainedHost(Self.diagnosticAndExpiredStatesViewModel(), scheme: .dark),
+            as: .image,
+        )
+    }
+
+    private static func host(_ viewModel: PopoverViewModel, scheme: ColorScheme) -> NSView {
+        makeSnapshotHostView(
+            PopoverView(viewModel: viewModel, autoRefreshOnAppear: false),
+            colorScheme: scheme,
+        )
+    }
+
+    private static func constrainedHost(_ viewModel: PopoverViewModel, scheme: ColorScheme) -> NSView {
+        makeSnapshotHostView(
+            PopoverView(viewModel: viewModel, autoRefreshOnAppear: false)
                 .frame(maxHeight: PopoverView.maxPopoverHeight),
-            colorScheme: .dark,
+            colorScheme: scheme,
             size: CGSize(width: PopoverView.popoverWidth, height: PopoverView.maxPopoverHeight),
         )
-        assertSnapshot(of: view, as: .image)
     }
 
     private static func normalMixedViewModel() -> PopoverViewModel {
