@@ -24,10 +24,11 @@ struct PopoverView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        PopoverChromeLayout(maxMinimumHeight: Self.maxPopoverHeight) {
             headerBar
             Divider()
-            contentArea
+            contentMeasurementView
+            contentDisplayView
             Divider()
             footerBar
         }
@@ -128,16 +129,27 @@ struct PopoverView: View {
         .accessibilityLabel("Refresh All")
     }
 
-    @ViewBuilder private var contentArea: some View {
+    @ViewBuilder private var contentMeasurementView: some View {
+        Group {
+            if viewModel.agentStates.isEmpty {
+                emptyStateView
+            } else {
+                agentCardsList
+            }
+        }
+        .hidden()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var contentDisplayView: some View {
         if viewModel.agentStates.isEmpty {
             emptyStateView
         } else {
-            ViewThatFits(in: .vertical) {
+            ScrollView(.vertical) {
                 agentCardsList
-                ScrollView(.vertical) {
-                    agentCardsList
-                }
             }
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 
@@ -213,6 +225,94 @@ struct PopoverView: View {
             openSettings()
             NSApplication.shared.activate()
         }
+    }
+}
+
+/// Reports the content's natural height (up to `maxMinimumHeight`) on zero or infinite height
+/// probes so `MenuBarExtra(.window)` does not collapse the scroll view to zero height.
+private struct PopoverChromeLayout: Layout {
+    let maxMinimumHeight: CGFloat
+
+    func sizeThatFits(
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache _: inout (),
+    ) -> CGSize {
+        guard subviews.count == 6 else { return .zero }
+        let width = proposal.width
+        let widthProposal = ProposedViewSize(width: width, height: nil)
+        let headerSize = subviews[0].sizeThatFits(widthProposal)
+        let topDividerSize = subviews[1].sizeThatFits(widthProposal)
+        let naturalContentSize = subviews[2].sizeThatFits(widthProposal)
+        let bottomDividerSize = subviews[4].sizeThatFits(widthProposal)
+        let footerSize = subviews[5].sizeThatFits(widthProposal)
+
+        let totalNaturalHeight =
+            headerSize.height + topDividerSize.height + naturalContentSize.height
+            + bottomDividerSize.height + footerSize.height
+        let resolvedWidth = width ?? max(headerSize.width, naturalContentSize.width, footerSize.width)
+
+        let resolvedHeight: CGFloat =
+            if let proposedHeight = proposal.height {
+                if proposedHeight <= 0 || !proposedHeight.isFinite {
+                    min(totalNaturalHeight, maxMinimumHeight)
+                } else {
+                    min(totalNaturalHeight, proposedHeight)
+                }
+            } else {
+                totalNaturalHeight
+            }
+        return CGSize(width: resolvedWidth, height: resolvedHeight)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect,
+        proposal _: ProposedViewSize,
+        subviews: Subviews,
+        cache _: inout (),
+    ) {
+        guard subviews.count == 6 else { return }
+        let widthProposal = ProposedViewSize(width: bounds.width, height: nil)
+        let headerHeight = subviews[0].sizeThatFits(widthProposal).height
+        let topDividerHeight = subviews[1].sizeThatFits(widthProposal).height
+        let bottomDividerHeight = subviews[4].sizeThatFits(widthProposal).height
+        let footerHeight = subviews[5].sizeThatFits(widthProposal).height
+
+        let chromeHeight = headerHeight + topDividerHeight + bottomDividerHeight + footerHeight
+        let contentHeight = max(0, bounds.height - chromeHeight)
+
+        var y = bounds.minY
+        subviews[0]
+            .place(
+                at: CGPoint(x: bounds.minX, y: y),
+                proposal: ProposedViewSize(width: bounds.width, height: headerHeight),
+            )
+        y += headerHeight
+
+        subviews[1]
+            .place(
+                at: CGPoint(x: bounds.minX, y: y),
+                proposal: ProposedViewSize(width: bounds.width, height: topDividerHeight),
+            )
+        y += topDividerHeight
+
+        let contentProposal = ProposedViewSize(width: bounds.width, height: contentHeight)
+        subviews[2].place(at: CGPoint(x: bounds.minX, y: y), proposal: contentProposal)
+        subviews[3].place(at: CGPoint(x: bounds.minX, y: y), proposal: contentProposal)
+        y += contentHeight
+
+        subviews[4]
+            .place(
+                at: CGPoint(x: bounds.minX, y: y),
+                proposal: ProposedViewSize(width: bounds.width, height: bottomDividerHeight),
+            )
+        y += bottomDividerHeight
+
+        subviews[5]
+            .place(
+                at: CGPoint(x: bounds.minX, y: y),
+                proposal: ProposedViewSize(width: bounds.width, height: footerHeight),
+            )
     }
 }
 

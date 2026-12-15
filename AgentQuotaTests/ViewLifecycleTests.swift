@@ -110,6 +110,42 @@ struct ViewLifecycleTests {
         #expect(fixture.polledCalls.value == 0)
     }
 
+    @Test func popoverViewDoesNotCollapseUnderMenuBarExtraSizingProbes() {
+        let rootView = PopoverView(
+            viewModel: PreviewFixtures.populatedPopoverViewModel(),
+            autoRefreshOnAppear: false,
+        )
+        .frame(maxHeight: PopoverView.maxPopoverHeight)
+
+        let controller = NSHostingController(rootView: rootView)
+        controller.sizingOptions = [.minSize, .intrinsicContentSize, .maxSize]
+
+        let minSize = controller.sizeThatFits(in: CGSize(width: PopoverView.popoverWidth, height: 0))
+        let idealSize = controller.sizeThatFits(
+            in: CGSize(width: PopoverView.popoverWidth, height: PopoverView.maxPopoverHeight)
+        )
+        let fittingSize = controller.view.fittingSize
+
+        #expect(minSize.height > 250, "Expected non-collapsed min height, got \(minSize.height)")
+        #expect(minSize.height <= PopoverView.maxPopoverHeight)
+        #expect(idealSize.height > 250, "Expected non-collapsed ideal height, got \(idealSize.height)")
+        #expect(idealSize.height <= PopoverView.maxPopoverHeight)
+        #expect(fittingSize.height > 250, "Expected non-collapsed fittingSize height, got \(fittingSize.height)")
+        #expect(fittingSize.height <= PopoverView.maxPopoverHeight)
+
+        let tallRootView = PopoverView(
+            viewModel: PreviewFixtures.setupIssuesPopoverViewModel(),
+            autoRefreshOnAppear: false,
+        )
+        .frame(maxHeight: PopoverView.maxPopoverHeight)
+        let tallController = NSHostingController(rootView: tallRootView)
+        tallController.sizingOptions = [.minSize, .intrinsicContentSize, .maxSize]
+
+        let tallMinSize = tallController.sizeThatFits(in: CGSize(width: PopoverView.popoverWidth, height: 0))
+        #expect(tallMinSize.height > 250)
+        #expect(tallMinSize.height <= PopoverView.maxPopoverHeight)
+    }
+
     private func makePopoverLifecycleFixture(
         initialDate: Date,
         onPassiveFetch: (@Sendable (Int, MutableLifecycleClock) -> Void)? = nil,
