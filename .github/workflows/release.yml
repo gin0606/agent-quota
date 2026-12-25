@@ -1,0 +1,132 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: xcode-27
+    environment: release
+    # 公証の待ち (scripts/sign-release の --timeout) を丸ごと収める。
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      # runner の既定の Xcode は開発に使う版より古い。
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    defaults:
+      run:
+        # 既定の `bash -e` は pipefail を立てない。
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate the release tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "tag $GITHUB_REF_NAME is not in the form vX.Y.Z" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "ZIP=AgentQuota-$version.zip" >> "$GITHUB_ENV"
+
+      # Release の公開は取り消せないので、tap へ書けることは公開より前に確かめる。
+      - uses: actions/create-github-app-token@v3.3.0
+        id: app-token
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: gin0606
+          repositories: homebrew-tap
+          permission-contents: write
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: gin0606/homebrew-tap
+          token: ${{ steps.app-token.outputs.token }}
+          path: tap
+
+      - name: Build the app
+        run: |
+          sw_vers
+          xcodebuild -version
+          scripts/build-release "$VERSION"
+
+      - name: Sign and notarize the app
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          scripts/sign-release .build/release/AgentQuota.app
+          ditto -c -k --keepParent .build/release/AgentQuota.app "$ZIP"
+
+      # zip は作り直すと digest が変わる。公開済みならそれを正とし、cask には常に
+      # 公開物の digest を書く。
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          state=$(gh api "repos/$GH_REPO/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | if .draft then \"draft\" else \"published\" end")
+          case "$state" in
+            "") gh release create "$GITHUB_REF_NAME" "$ZIP" --verify-tag --generate-notes ;;
+            draft)
+              gh release upload "$GITHUB_REF_NAME" "$ZIP" --clobber
+              gh release edit "$GITHUB_REF_NAME" --draft=false
+              ;;
+            published)
+              if [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then
+                echo "$GITHUB_REF_NAME is already released" >&2
+                exit 1
+              fi
+              ;;
+            *) echo "unexpected release state: $state" >&2; exit 1 ;;
+          esac
+          gh release download "$GITHUB_REF_NAME" --pattern "$ZIP" --dir published
+
+      - name: Update the Homebrew cask
+        run: |
+          sha256=$(shasum -a 256 "published/$ZIP" | cut -d ' ' -f 1)
+          mkdir -p tap/Casks
+          scripts/render-cask "$VERSION" "$sha256" > tap/Casks/agent-quota.rb
+          ruby -c tap/Casks/agent-quota.rb
+          cd tap
+          git add Casks/agent-quota.rb
+          if git diff --cached --quiet; then
+            echo "The cask already points at this release"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update agent-quota cask to $GITHUB_REF_NAME"
+          # 他のリポジトリのリリースも同じ tap に書く。
+          git pull --rebase
+          git push
+
+  verify-homebrew:
+    needs: release
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - name: Install and check the published cask
+        run: |
+          brew install --cask gin0606/tap/agent-quota
+          app=/Applications/AgentQuota.app
+          test "v$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$GITHUB_REF_NAME"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
