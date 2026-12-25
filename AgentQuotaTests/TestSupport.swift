@@ -5,16 +5,21 @@ import Synchronization
 @testable import AgentQuota
 
 /// An isolated `UserDefaults` suite removed when the value is released.
+///
+/// The suite is named by an absolute path so that its plist is stored in a temporary directory.
+/// Removing a suite in ~/Library/Preferences leaves an empty plist behind.
 final class IsolatedUserDefaults {
     let suiteName: String
     let defaults: UserDefaults
 
+    private let directory: TemporaryDirectory
+
     init(prefix: String = "AgentQuotaTests") throws {
-        suiteName = "\(prefix).\(UUID().uuidString)"
+        directory = try TemporaryDirectory()
+        suiteName = directory.url.appendingPathComponent(prefix).path
         guard let suite = UserDefaults(suiteName: suiteName) else {
             throw TestFailure("Could not create isolated UserDefaults suite \(suiteName)")
         }
-        suite.removePersistentDomain(forName: suiteName)
         defaults = suite
     }
 
