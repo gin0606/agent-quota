@@ -110,6 +110,7 @@ struct AppCompositionTests {
         let composition = AppComposition(
             environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"],
             userDefaults: storage.defaults,
+            variant: .release,
         )
 
         #expect(composition.coordinator.descriptors.map(\.id) == [.agy, .claude, .codex])
@@ -148,6 +149,31 @@ struct AppCompositionTests {
 
         await composition.coordinator.reloadPassiveSources()
         #expect(composition.coordinator.states[.claude]?.issue == .waitingForData)
+    }
+
+    @Test func developmentBuildLeavesTheReleaseClaudeIntegrationUntouched() async throws {
+        let home = try TemporaryDirectory()
+        let environment = ["HOME": home.path]
+        let release = ClaudeStatusLineInstaller.live(environment: environment, variant: .release)
+        let development = ClaudeStatusLineInstaller.live(environment: environment, variant: .development)
+        _ = try await release.install()
+        let releaseSettings = try Data(contentsOf: release.settingsFileURL)
+
+        #expect(await development.status() == .notInstalled)
+        _ = try await development.install()
+
+        #expect(await development.status() == .installed(wrapsExistingCommand: false))
+        #expect(await release.status() == .installed(wrapsExistingCommand: false))
+        #expect(try Data(contentsOf: release.settingsFileURL) == releaseSettings)
+
+        _ = try await development.uninstall()
+        #expect(await release.status() == .installed(wrapsExistingCommand: false))
+        #expect(try Data(contentsOf: release.settingsFileURL) == releaseSettings)
+    }
+
+    @Test func testsRunAsTheDevelopmentVariant() {
+        #expect(AppVariant.current == .development)
+        #expect(Bundle.main.bundleIdentifier == "me.gin0606.AgentQuota.dev")
     }
 
     @Test func sharesSingleClaudeInstallerInstanceAcrossCompositionAndProvider() throws {

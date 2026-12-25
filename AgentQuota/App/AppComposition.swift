@@ -17,6 +17,7 @@ final class AppComposition {
         userDefaults: UserDefaults? = nil,
         loginItemController: any LoginItemControlling = LoginItemController(),
         clock: any WallClock = SystemWallClock(),
+        variant: AppVariant = .current,
         makeProviders: @MainActor (ExecutableLocator, ClaudeStatusLineInstaller) -> [any QuotaProvider] =
             AppComposition.liveProviders,
         onQuit: @escaping @MainActor () -> Void = { NSApplication.shared.terminate(nil) },
@@ -25,7 +26,7 @@ final class AppComposition {
         isTestHost = runningInTestHost
 
         let locator = ExecutableLocator(configuration: .live(environment: environment))
-        let installer = ClaudeStatusLineInstaller.live(environment: environment, clock: clock)
+        let installer = ClaudeStatusLineInstaller.live(environment: environment, clock: clock, variant: variant)
         claudeIntegration = installer
         self.loginItemController = loginItemController
 

@@ -14,7 +14,13 @@ struct AgentQuotaApp: App {
             PopoverView(viewModel: composition.popoverViewModel)
                 .frame(maxHeight: PopoverView.maxPopoverHeight)
         } label: {
-            Label("AgentQuota", image: .menuBarIcon)
+            switch AppVariant.current {
+            case .release:
+                Label("AgentQuota", image: .menuBarIcon)
+            case .development:
+                Label("Dev", image: .menuBarIcon)
+                    .labelStyle(.titleAndIcon)
+            }
         }
         .menuBarExtraStyle(.window)
 

@@ -29,6 +29,12 @@ cp Config/Local.xcconfig.example Config/Local.xcconfig   # DEVELOPMENT_TEAM を�
 - pre-commit: ステージしたファイルに swift-format・SwiftLint などの軽い検査をかける
 - pre-push: `mise run test` でアプリをビルドし、テストを実行する
 
+Debug ビルド（AgentQuota Dev）は、設定・ログイン項目・Claude Code 連携をインストール済みのアプリと共有しません。連携を有効にしても `~/.claude/settings.json` は変わらないので、連携を試すときは Debug ビルド用の設定を渡して起動します。
+
+```sh
+claude --settings ~/Library/Application\ Support/AgentQuota\ Dev/claude/settings.json
+```
+
 ## リリース
 
 `vX.Y.Z` 形式のタグを push すると、[Release workflow](.github/workflows/release.yml) がビルド・署名・公証・GitHub Release の作成・[homebrew-tap](https://github.com/gin0606/homebrew-tap) の cask の更新を行います。アプリの版はタグから決まります。

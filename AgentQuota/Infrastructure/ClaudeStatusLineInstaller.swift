@@ -50,16 +50,13 @@ nonisolated struct ClaudeStatusLineInstaller: ClaudeIntegrationControlling {
     static func live(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         clock: any WallClock = SystemWallClock(),
+        variant: AppVariant = .current,
     ) -> Self {
         let home = environment["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
         let homeURL = URL(fileURLWithPath: home, isDirectory: true)
         return Self(
-            claudeDirectoryURL: homeURL.appendingPathComponent(".claude", isDirectory: true),
-            supportDirectoryURL:
-                homeURL
-                .appendingPathComponent("Library", isDirectory: true)
-                .appendingPathComponent("Application Support", isDirectory: true)
-                .appendingPathComponent("AgentQuota", isDirectory: true),
+            claudeDirectoryURL: variant.claudeDirectoryURL(home: homeURL),
+            supportDirectoryURL: variant.supportDirectoryURL(home: homeURL),
             clock: clock,
         )
     }
